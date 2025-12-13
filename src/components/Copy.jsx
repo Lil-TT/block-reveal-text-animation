@@ -17,7 +17,7 @@ export default function Copy({
   duration = 0.75,
 }) {
   const containerRef = useRef(null);
-  const splitRef = useRef([]);
+  const splitRefs = useRef([]);
   const lines = useRef([]);
   const blocks = useRef([]);
 
@@ -25,7 +25,7 @@ export default function Copy({
     () => {
       if (!containerRef.current) return;
 
-      splitRef.current = [];
+      splitRefs.current = [];
       lines.current = [];
       blocks.current = [];
 
@@ -37,27 +37,79 @@ export default function Copy({
         elements = [containerRef.current];
       }
 
-      elements.forEach((elements) => {
-        const split = SplitText.create(elements, {
-            type: "lines",
-            linesClass: "block-line++",
-            lineThreshold: 0.1,
+      elements.forEach((element) => {
+        const split = SplitText.create(element, {
+          type: "lines",
+          linesClass: "block-line++",
+          lineThreshold: 0.1,
         });
 
         splitRefs.current.push(split);
 
         split.lines.forEach((line) => {
-            const wrapper = document.createElement("div");
-            wrapper.className = "block-line-wrapper";
-            line.parentNode.insertBefore(wrapper, line);
-            wrapper.appendChild(line);
+          const wrapper = document.createElement("div");
+          wrapper.className = "block-line-wrapper";
+          line.parentNode.insertBefore(wrapper, line);
+          wrapper.appendChild(line);
 
-            const block = document.createElement("div");
-            block.className = "block-revealer";
-            block.style.backgroundColor = blockColor;
-            wrapper.appendChild(block);
+          const block = document.createElement("div");
+          block.className = "block-revealer";
+          block.style.backgroundColor = blockColor;
+          wrapper.appendChild(block);
+
+          lines.current.push(line);
+          blocks.current.push(block);
         });
       });
+
+      gsap.set(lines.current, { opacity: 0 });
+      gsap.set(blocks.current, { scaleX: 0, transformOrigin: "left center" });
+
+      const createBlockRevealAnimation = (block, line, index) => {
+        const tl = gsap.timeline({ delay: delay + index * stagger });
+        tl.to(block, { scaleX: 1, duration: duration, ease: "power4.inOut" });
+        tl.set(line, { opacity: 1 });
+        tl.set(block, { transformOrigin: "right center" });
+        tl.to(block, { scaleX: 0, duration: duration, ease: "power4.inOut" });
+        return tl;
+      };
+
+      if (animateOnScroll) {
+        blocks.current.forEach((block, index) => {
+          const tl = createBlockRevealAnimation(
+            block,
+            lines.current[index],
+            index
+          );
+          tl.pause();
+
+          ScrollTrigger.create({
+            trigger: containerRef.current,
+            start: "top 90%",
+            once: true,
+            onEnter: () => tl.play(),
+          });
+        });
+      } else {
+        blocks.current.forEach((block, index) => {
+          createBlockRevealAnimation(block, lines.current[index], index);
+        });
+      }
+
+      return () => {
+        splitRefs.current.forEach((split) => split?.revert());
+
+        const wrappers = containerRef.current?.querySelectorAll(
+          ".block-line-wrapper"
+        );
+
+        wrappers?.forEach((wrapper) => {
+          if (wrapper.parentNode && wrapper.firstChild) {
+            wrapper.parentNode.insertBefore(wrapper.firstChild, wrapper);
+            wrapper.remove();
+          }
+        });
+      };
     },
     {
       scope: containerRef,
